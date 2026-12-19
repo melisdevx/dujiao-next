@@ -1,0 +1,199 @@
+# Настройки Dujiao-Next
+#
+# До первого запуска задайте три разных случайных ключа в app.secret_key, jwt.secret и user_jwt.secret.
+# Для каждого ключа отдельно выполните openssl rand -hex 32
+
+app:
+  secret_key: your-secret-key-change-in-production-please # Ключ шифрования данных AES-256. Сохраните его при обновлении.
+  totp_issuer: Dujiao-Next                          # Имя в приложении для двухфакторной аутентификации. Избегайте специальных символов, например &.
+
+server:
+  host: 0.0.0.0
+  port: 8080
+  mode: debug  # debug для разработки, release для рабочего магазина
+  # Укажите только адреса или подсети своих обратных прокси. При пустом списке используется адрес TCP-соединения.
+  # Ниже приведён пример для локального Nginx. Для Docker или CDN укажите реальные подсети прокси. Не используйте 0.0.0.0/0 или ::/0.
+  trusted_proxies:
+    - 127.0.0.1/32
+    - ::1/128
+
+log:
+  dir: ""  # Если путь не указан, журналы сохраняются в каталоге logs рабочей директории.
+  filename: app.log
+  max_size_mb: 100
+  max_backups: 7
+  max_age_days: 30
+  compress: true
+
+database:
+  driver: sqlite  # sqlite или postgres
+  dsn: ./db/dujiao.db
+  pool:
+    max_open_conns: 1  # Для записи в SQLite оставьте 1. Чтение использует отдельный пул.
+    max_idle_conns: 1
+    conn_max_lifetime_seconds: 0  # 0 снимает ограничение
+    conn_max_idle_time_seconds: 0  # 0 снимает ограничение
+
+jwt:
+  secret: your-secret-key-change-in-production-please
+  expire_hours: 24  # Срок действия токена администратора в часах
+  max_session_hours: 168  # Предельная длительность сеанса с учётом продлений. 0 снимает ограничение.
+
+user_jwt:
+  secret: user-secret-key-change-in-production-please
+  expire_hours: 24  # Срок действия токена покупателя в часах
+  remember_me_expire_hours: 168  # Срок действия токена в часах при выборе «Запомнить меня»
+
+bootstrap:
+  default_admin_username: ""  # Имя первого администратора, необязательно
+  default_admin_password: ""  # Если оставить пустым, сервер сгенерирует пароль и покажет его один раз при первом запуске.
+
+telegram_auth:
+  enabled: false
+  bot_username: ""  # Имя бота Telegram без @
+  bot_token: ""     # Секретный токен бота
+  # Для входа через OIDC получите Client Secret в @BotFather → Bot Settings → Web Login.
+  # Добавьте адрес магазина и адрес возврата в Allowed URLs.
+  # Если заданы client_secret и oidc_redirect_uri, используется OIDC. В остальных случаях используется Login Widget.
+  client_secret: ""        # Секрет клиента OIDC
+  oidc_redirect_uri: ""    # Например, https://shop.example.com/auth/telegram/callback
+  mini_app_url: ""  # URL мини-приложения должен совпадать с Web App URL в BotFather.
+  login_expire_seconds: 300
+  replay_ttl_seconds: 300
+
+google_auth:
+  enabled: false
+  # Идентификатор веб-клиента Google Identity Services. Проверяется ID-токен.
+  # Для входа не нужны Client Secret и права доступа к Gmail API.
+  # Зарегистрируйте в Google Cloud Console для основного магазина и каждого домена реселлера
+  # 1. Authorized JavaScript origins, например https://shop.example.com
+  # 2. Authorized redirect URIs, например
+  #    https://shop.example.com/api/v1/auth/google/redirect/callback
+  # На компьютере и Android используется popup/FedCM, на iOS и iPadOS — redirect form_post.
+  # Для второго способа нужен доступный Redis 7 с поддержкой GETDEL.
+  client_id: ""
+
+redis:
+  enabled: true
+  host: 127.0.0.1
+  port: 6379
+  password: ""
+  db: 0
+  prefix: "dj"
+
+queue:
+  enabled: true
+  host: 127.0.0.1
+  port: 6379
+  password: ""
+  db: 1
+  concurrency: 10
+  queues:
+    default: 10
+    critical: 5
+  upstream_sync_interval: "5m"  # Период синхронизации остатков поставщика, например 1m, 5m или 10m
+
+upload:
+  max_size: 10485760  # Максимальный размер файла в байтах. По умолчанию 10 МиБ.
+  allowed_types:
+    - image/jpeg
+    - image/png
+    - image/gif
+    - image/webp
+    # - image/svg+xml  # SVG может содержать скрипты. Для включения также разрешите расширение .svg ниже.
+  allowed_extensions:
+    - .jpg
+    - .jpeg
+    - .png
+    - .gif
+    - .webp
+    # - .svg
+  max_width: 4096
+  max_height: 4096
+
+cors:
+  allowed_origins:
+    - "*"
+  allowed_methods:
+    - GET
+    - POST
+    - PUT
+    - PATCH
+    - DELETE
+    - OPTIONS
+  allowed_headers:
+    - Content-Type
+    - Content-Length
+    - Accept-Encoding
+    - Authorization
+    - Cache-Control
+    - X-Requested-With
+    - X-CSRF-Token
+    - X-Lang
+  allow_credentials: true
+  max_age: 600
+
+security:
+  # До авторизации лимит общий для всех токенов с одного IP. После авторизации действует отдельный лимит на каждый токен.
+  # Оба ограничения используют интервал и лимит ниже. При неположительных значениях применяются значения по умолчанию.
+  # Для прокси за пределами server.trusted_proxies все запросы учитываются по IP самого прокси.
+  admin_api_rate_limit:
+    window_seconds: 60
+    max_requests: 120
+  login_rate_limit:
+    window_seconds: 300
+    max_attempts: 5
+    block_seconds: 900
+  password_policy:
+    min_length: 8
+    require_upper: true
+    require_lower: true
+    require_number: true
+    require_special: false
+
+email:
+  enabled: true
+  host: smtp.xxx.com
+  port: 465
+  username: your-username
+  password: your-password
+  from: your-email
+  from_name: your-name
+  use_tls: false
+  use_ssl: true
+  verify_code:
+    expire_minutes: 10
+    send_interval_seconds: 60
+    max_attempts: 5
+    length: 6
+
+order:
+  payment_expire_minutes: 15
+  max_refund_days: 30
+
+reseller:
+  enabled: false
+  # Если включены реселлеры, укажите здесь домены основного магазина.
+  # Для остальных доменов система ищет запись в reseller_domains.
+  main_hosts:
+    - localhost
+    - 127.0.0.1
+    - "::1"
+  # Включайте только при корректной передаче заголовка Host доверенным прокси.
+  # При false используется Host, при true приоритет имеет X-Forwarded-Host.
+  trusted_forwarded_host: false
+  # Базовый домен для поддоменов реселлеров, например shop.example.com.
+  # Предварительно настройте DNS и TLS с поддержкой всех поддоменов.
+  subdomain_base: ""
+  # Могут ли покупатели самостоятельно подать заявку из личного кабинета
+  self_apply_enabled: true
+  # Через сколько дней прибыль можно вывести. 0 означает сразу, максимум 3650 дней.
+  # Возвраты учитываются при подтверждении прибыли и не блокируют баланс до этого момента.
+  settlement_confirm_days: 7
+
+# Маршруты веб-интерфейса встроенной сборки
+web:
+  # Путь к панели управления
+  # Замените стандартный путь своим.
+  # Например, "/dj-mgmt-7x9k2" или "/console-private"
+  admin_path: "/admin"
